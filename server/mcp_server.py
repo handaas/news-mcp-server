@@ -2,9 +2,11 @@
 import json
 import os
 from hashlib import md5
+from typing import Annotated, Any
 import requests
 from mcp.server.fastmcp import FastMCP
 from dotenv import load_dotenv
+from pydantic import Field
 import sys
 
 load_dotenv()
@@ -67,9 +69,22 @@ def call_api(product_id: str, params: dict) -> dict:
             return f"接口调用失败，状态码：{response.status_code}"
     except Exception as e:
         return "查询失败"
-    
+
+
+def _pagination_error(page_index: Any, page_size: Any, maximum: int = 50) -> dict | None:
+    if isinstance(page_index, bool) or not isinstance(page_index, int) or page_index < 1:
+        return {"error": "pageIndex 必须为大于等于 1 的整数", "parameter": "pageIndex"}
+    if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= maximum:
+        return {"error": f"pageSize 必须为 1 到 {maximum} 之间的整数", "parameter": "pageSize"}
+    return None
+
+
 @mcp.tool()
-def news_bigdata_fuzzy_search(matchKeyword: str, pageIndex: int = 1, pageSize: int = 50) -> dict:
+def news_bigdata_fuzzy_search(
+    matchKeyword: str,
+    pageIndex: Annotated[int, Field(ge=1)] = 1,
+    pageSize: Annotated[int, Field(ge=1, le=50)] = 50,
+) -> dict:
     """
     该接口的功能是根据提供的企业名称、人名、品牌、产品、岗位等关键词模糊查询相关企业列表。返回匹配的企业列表及其详细信息，用于查找和识别特定的企业信息。
 
@@ -77,7 +92,7 @@ def news_bigdata_fuzzy_search(matchKeyword: str, pageIndex: int = 1, pageSize: i
     请求参数:
     - matchKeyword: 匹配关键词 类型：string - 查询各类信息包含匹配关键词的企业
     - pageIndex: 分页开始位置 类型：int - 默认从1开始
-    - pageSize: 分页结束位置 类型：int - 一页最多获取50条数据, 不能超过50, 超过50的统一用50代替
+    - pageSize: 分页结束位置 类型：int - 一页最多获取50条数据，范围 1-50
 
     返回参数:
     - total: 总数 类型：int
@@ -113,6 +128,9 @@ def news_bigdata_fuzzy_search(matchKeyword: str, pageIndex: int = 1, pageSize: i
             - catchReason.prmtKeys: 推广关键词 类型：list of string
             - catchReason.socialCreditCode: 统一社会信用代码 类型：list of string
     """
+    if error := _pagination_error(pageIndex, pageSize, 50):
+        return error
+
     # 构建请求参数
     params = {
         'matchKeyword': matchKeyword,
@@ -157,7 +175,13 @@ def news_bigdata_news_stats(matchKeyword: str, keywordType: str = None) -> dict:
 
 
 @mcp.tool()
-def news_bigdata_news_list(matchKeyword: str, keywordType: str = None, pageIndex: int = 1, pageSize: int = 50, sentimentLabel: int = None) -> dict:
+def news_bigdata_news_list(
+    matchKeyword: str,
+    keywordType: str = None,
+    pageIndex: Annotated[int, Field(ge=1)] = 1,
+    pageSize: Annotated[int, Field(ge=1, le=50)] = 50,
+    sentimentLabel: int = None,
+) -> dict:
     """
     该接口的功能是通过企业的基本标识信息或企业ID及指定舆情类别，查询并返回与该企业相关的新闻舆情信息明细，包括新闻简介、链接、发布时间、来源、标题、相关企业等详细内容以及舆情的分类和总数量。此接口可广泛应用于企业风险管理、市场竞争分析、公关策略制定等场景，帮助企业或相关机构快速掌握企业动态、社会声誉及潜在风险，通过对舆情类别的筛选和分析来进行有效决策和战略调整。
 
@@ -165,7 +189,7 @@ def news_bigdata_news_list(matchKeyword: str, keywordType: str = None, pageIndex
     - matchKeyword: 匹配关键词 类型：string - 企业名称/注册号/统一社会信用代码/企业id，如果没有企业全称则先调取fuzzy_search接口获取企业全称。
     - keywordType: 主体类型 类型：select - 主体类型枚举（name：企业名称，nameId：企业id，regNumber：注册号，socialCreditCode：统一社会信用代码)
     - pageIndex: 页码 类型：int - 默认从1开始
-    - pageSize: 分页大小 类型：int - 一页最多获取50条数据, 不能超过50, 超过50的统一用50代替
+    - pageSize: 分页大小 类型：int - 一页最多获取50条数据，范围 1-50
     - sentimentLabel: 舆情类别 类型：int - 舆情类别枚举（0：负面，1：正面，2：中性，3：未知）
 
 
@@ -180,6 +204,9 @@ def news_bigdata_news_list(matchKeyword: str, keywordType: str = None, pageIndex
         - sentimentLabel: 舆情类别 类型：int - 舆情类别枚举（0：负面，1：正面，2：中性，3：未知）
     - total: 总数 类型：int
     """
+    if error := _pagination_error(pageIndex, pageSize, 50):
+        return error
+
     # 构建请求参数
     params = {
         'matchKeyword': matchKeyword,
